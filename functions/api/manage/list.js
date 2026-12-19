@@ -162,7 +162,7 @@ export async function onRequest(context) {
 
         // 索引读取失败，直接从 KV 中获取所有文件记录
         if (!result.success) {
-            const dbRecords = await getAllFileRecords(context.env, dir);
+            const dbRecords = await getAllFileRecords(context.env, dir, start, count);
 
             return new Response(JSON.stringify({
                 files: dbRecords.files,
@@ -211,7 +211,7 @@ export async function onRequest(context) {
     }
 }
 
-async function getAllFileRecords(env, dir) {
+async function getAllFileRecords(env, dir, start = 0, count = 50) {
     const allRecords = [];
     let cursor = null;
 
@@ -267,13 +267,19 @@ async function getAllFileRecords(env, dir) {
             }
         });
 
+        // 兜底路径也必须遵守 start/count 分页，否则前端“加载更多”
+        // 会把全量列表重复追加，页数不断翻倍。
+        const pageFiles = count === -1
+            ? filteredRecords
+            : filteredRecords.slice(Math.max(0, start), Math.max(0, start) + Math.max(1, count));
+
         return {
-            files: filteredRecords,
+            files: pageFiles,
             directories: Array.from(directories),
             totalCount: allRecords.length,
             directFileCount: filteredRecords.length,
             directFolderCount: directories.size,
-            returnedCount: filteredRecords.length
+            returnedCount: pageFiles.length
         };
 
     } catch (error) {
