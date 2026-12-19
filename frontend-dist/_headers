@@ -1,3 +1,5 @@
 /*
   X-Project: CloudFlare-ImgBed
   X-Powered-By: SanyueQi
+/js/*
+  Cache-Control: no-cache
