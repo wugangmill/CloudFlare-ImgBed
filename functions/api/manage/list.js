@@ -269,7 +269,8 @@ async function getAllFileRecords(env, dir, start = 0, count = 50) {
 
         // 兜底路径也必须遵守 start/count 分页，否则前端“加载更多”
         // 会把全量列表重复追加，页数不断翻倍。
-        const pageFiles = count === -1
+        filteredRecords.sort((a,b)=>String(a?.metadata?.FileName||a?.id||'').split('/').pop().localeCompare(String(b?.metadata?.FileName||b?.id||'').split('/').pop(),undefined,{numeric:true,sensitivity:'base'}));
+            const pageFiles = count === -1
             ? filteredRecords
             : filteredRecords.slice(Math.max(0, start), Math.max(0, start) + Math.max(1, count));
 

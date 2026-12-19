@@ -684,7 +684,8 @@ export async function readIndex(context, options = {}) {
         }
 
         // 分页处理
-        const totalCount = filteredFiles.length;
+        filteredFiles.sort((a,b)=>String(a?.metadata?.FileName||a?.id||'').split('/').pop().localeCompare(String(b?.metadata?.FileName||b?.id||'').split('/').pop(),undefined,{numeric:true,sensitivity:'base'}));
+            const totalCount = filteredFiles.length;
 
         let resultFiles = filteredFiles;
 
