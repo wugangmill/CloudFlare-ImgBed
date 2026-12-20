@@ -1689,6 +1689,7 @@ async function getIndex(context) {
  * @param {string} filePath - 文件路径
  */
 function extractDirectory(filePath) {
+    if (!filePath || typeof filePath !== 'string') return '';
     const lastSlashIndex = filePath.lastIndexOf('/');
     if (lastSlashIndex === -1) {
         return ''; // 根目录
