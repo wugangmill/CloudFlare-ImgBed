@@ -905,7 +905,7 @@ export async function getIndexInfo(context, options = {}) {
         };
     } catch (error) {
         console.error('Error getting index info:', error);
-        return null;
+        return { success: false, error: error.message };
     }
 }
 
