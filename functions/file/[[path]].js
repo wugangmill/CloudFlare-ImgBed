@@ -57,11 +57,6 @@ export async function onRequest(context) {  // Contents of context object
 
     const url = new URL(request.url);
     context.url = url;
-    securityConfig.access = securityConfig.access || {};
-    if (securityConfig.access.imageTransformEnabled !== true) {
-        securityConfig.access.imageTransformEnabled = true;
-        if (!securityConfig.access.imageTransformAllowedSizes) securityConfig.access.imageTransformAllowedSizes = '400xauto';
-    }
 
     context.imageTransform = parseImageTransform(url, securityConfig.access);
     const imageTransformError = validateImageTransformRequest(request, context.imageTransform);
@@ -309,10 +304,7 @@ async function buildFileAccessContext(context) {
 
 // 带有效期的文件只允许私有缓存，且缓存时长不超过剩余有效时间
 function getFileCacheControl(context) {
-    if (context.imageTransform?.requested && !context.imageTransform.error) {
-        return capCacheControl('public, max-age=31536000, immutable', context.fileExpiresAt);
-    }
-    return capCacheControl(context.fileAccess?.cacheControl, context.fileExpiresAt);
+        return capCacheControl(context.fileAccess?.cacheControl, context.fileExpiresAt);
 }
 
 function getChunkedFileCacheControl(context) {
