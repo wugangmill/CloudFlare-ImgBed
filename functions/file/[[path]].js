@@ -304,7 +304,7 @@ async function buildFileAccessContext(context) {
 
 // 带有效期的文件只允许私有缓存，且缓存时长不超过剩余有效时间
 function getFileCacheControl(context) {
-        return capCacheControl(context.fileAccess?.cacheControl, context.fileExpiresAt);
+    return capCacheControl(context.fileAccess?.cacheControl, context.fileExpiresAt);
 }
 
 function getChunkedFileCacheControl(context) {
