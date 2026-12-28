@@ -29,11 +29,20 @@ export async function handleChunkMerge(context) {
         // 验证上传会话
         const sessionKey = `upload_session_${uploadId}`;
         const sessionData = await db.get(sessionKey);
-        if (!sessionData) {
-            return createResponse('Error: Invalid or expired upload session', { status: 400 });
+        let sessionInfo = sessionData ? JSON.parse(sessionData) : null;
+        if (!sessionInfo) {
+            // session过期/丢失但分片记录齐全时，从分片metadata重建session允许合并
+            const statuses = await checkChunkUploadStatuses(env, uploadId, totalChunks);
+            const done = statuses.filter(c => c.status === 'completed');
+            if (done.length !== totalChunks) {
+                return createResponse('Error: Invalid or expired upload session', { status: 400 });
+            }
+            sessionInfo = {
+                uploadId, originalFileName, originalFileType,
+                totalChunks, uploadChannel: done[0].uploadChannel || 'telegram',
+                channelName: '', expiresAt: Date.now() + 86400000
+            };
         }
-
-        const sessionInfo = JSON.parse(sessionData);
         // 未重复发送类型时沿用会话中的明确类型，再对通用值按文件名兜底。
         originalFileType = resolveFileType(originalFileName, originalFileType || sessionInfo.originalFileType);
 
@@ -46,9 +55,12 @@ export async function handleChunkMerge(context) {
         const formatError = checkUploadFormat(sessionInfo.originalFileName, context.uploadConfig);
         if (formatError) return formatError;
 
-        // 检查会话是否过期
+        // session过期但分片齐全仍允许合并；不齐才报过期
         if (Date.now() > sessionInfo.expiresAt) {
-            return createResponse('Error: Upload session expired', { status: 410 });
+            const statuses = await checkChunkUploadStatuses(env, uploadId, totalChunks);
+            if (statuses.filter(c => c.status === 'completed').length !== totalChunks) {
+                return createResponse('Error: Upload session expired', { status: 410 });
+            }
         }
 
         // 使用会话中的上传渠道，或者从URL参数获取

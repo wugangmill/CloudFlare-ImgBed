@@ -55,13 +55,13 @@ export async function initializeChunkedUpload(context) {
             ipAddress,
             status: 'initialized',
             createdAt: timestamp,
-            expiresAt: timestamp + 3600000 // 1小时过期
+            expiresAt: timestamp + 86400000 // 24小时过期
         };
 
         // 保存会话信息
         const sessionKey = `upload_session_${uploadId}`;
         await db.put(sessionKey, JSON.stringify(sessionInfo), {
-            expirationTtl: 3600 // 1小时过期
+            expirationTtl: 86400 // 24小时过期
         });
 
         return createResponse(JSON.stringify({
@@ -124,10 +124,14 @@ export async function handleChunkUpload(context) {
         const formatError = checkUploadFormat(sessionInfo.originalFileName, context.uploadConfig);
         if (formatError) return formatError;
 
-        // 检查会话是否过期
-        if (Date.now() > sessionInfo.expiresAt) {
+        // 检查会话是否过期（旧会话1小时期限放宽到24小时，靠每片刷新续期）
+        if (Date.now() > sessionInfo.expiresAt + 82800000) {
             return createResponse('Error: Upload session expired', { status: 410 });
         }
+        // 每片上传刷新session有效期24小时
+        sessionInfo.expiresAt = Date.now() + 86400000;
+        sessionInfo.lastChunkAt = Date.now();
+        await db.put(sessionKey, JSON.stringify(sessionInfo), { expirationTtl: 86400 }).catch(() => {});
 
         // 获取上传渠道
         const uploadChannel = url.searchParams.get('uploadChannel') || sessionInfo.uploadChannel || 'telegram';
@@ -162,7 +166,7 @@ export async function handleChunkUpload(context) {
         const { usingD1 } = checkDatabaseConfig(env);
         await db.put(chunkKey, usingD1 ? '' : chunkData, {
             metadata: initialChunkMetadata,
-            expirationTtl: 3600 // 1小时过期
+            expirationTtl: 86400 // 24小时过期
         });
 
         // 同步上传分块到存储端，添加超时保护
@@ -316,7 +320,7 @@ async function uploadChunkToStorage(context, chunkIndex, totalChunks, uploadId, 
                 // 只保存metadata，不保存原始数据，设置过期时间
                 await db.put(chunkKey, '', {
                     metadata: updatedMetadata,
-                    expirationTtl: 3600 // 1小时过期
+                    expirationTtl: 86400 // 24小时过期
                 });
 
                 console.log(`Chunk ${chunkIndex} uploaded successfully to ${uploadChannel}`);
@@ -335,7 +339,7 @@ async function uploadChunkToStorage(context, chunkIndex, totalChunks, uploadId, 
                 const { usingD1: isD1 } = checkDatabaseConfig(env);
                 await db.put(chunkKey, isD1 ? '' : chunkData, {
                     metadata: failedMetadata,
-                    expirationTtl: 3600 // 1小时过期
+                    expirationTtl: 86400 // 24小时过期
                 });
 
                 console.warn(`Chunk ${chunkIndex} upload failed: ${failedMetadata.error}`);
@@ -360,7 +364,7 @@ async function uploadChunkToStorage(context, chunkIndex, totalChunks, uploadId, 
                 // D1模式下不保存二进制数据，避免SQLITE_TOOBIG
                 await db.put(chunkKey, isD1 ? '' : chunkRecord.value, {
                     metadata: errorMetadata,
-                    expirationTtl: 3600 // 1小时过期
+                    expirationTtl: 86400 // 24小时过期
                 });
             }
         } catch (metaError) {
@@ -399,7 +403,7 @@ async function uploadSingleChunkToR2Multipart(context, chunkData, chunkIndex, to
 
             // 保存multipart info
             await db.put(multipartKey, JSON.stringify(multipartInfo), {
-                expirationTtl: 3600 // 1小时过期
+                expirationTtl: 86400 // 24小时过期
             });
         } else {
             // 其他分块需要等待第一个分块完成multipart upload初始化
@@ -511,7 +515,7 @@ async function uploadSingleChunkToS3Multipart(context, chunkData, chunkIndex, to
 
             // 保存multipart info
             await db.put(multipartKey, JSON.stringify(multipartInfo), {
-                expirationTtl: 3600 // 1小时过期
+                expirationTtl: 86400 // 24小时过期
             });
         } else {
             // 其他分块需要等待第一个分块完成multipart upload初始化
@@ -918,7 +922,7 @@ async function retrySingleChunk(context, chunk, uploadChannel, maxRetries = 5, r
                 // 删除原始数据，只保留上传结果，设置过期时间
                 await db.put(chunk.key, '', {
                     metadata: updatedMetadata,
-                    expirationTtl: 3600 // 1小时过期
+                    expirationTtl: 86400 // 24小时过期
                 });
 
                 console.log(`Chunk ${chunk.index} retry successful after ${retryCount + 1} attempts`);
