@@ -1,9 +1,7 @@
-import { createS3Client } from '../utils/storage/s3Client.js';
 /* ======= 客户端分块上传处理 ======= */
 import { createResponse, checkUploadFormat, selectConsistentChannel, getUploadIp, getIPAddress, buildUniqueFileId, endUpload } from './uploadTools';
 import { TelegramAPI } from '../utils/storage/telegramAPI';
-import { DiscordAPI } from '../utils/storage/discordAPI';
-import { CreateMultipartUploadCommand, UploadPartCommand, AbortMultipartUploadCommand } from "@aws-sdk/client-s3";
+// S3/Discord 懒加载，Telegram 分片不解析 AWS SDK
 import { getDatabase, checkDatabaseConfig } from '../utils/databaseAdapter.js';
 import { fetchPageConfig } from '../utils/sysConfig.js';
 import { resolveFileType } from '../utils/mimeTypes.js';
@@ -487,6 +485,8 @@ async function uploadSingleChunkToS3Multipart(context, chunkData, chunkIndex, to
 
         const { bucketName } = s3Channel;
 
+        const { createS3Client } = await import('../utils/storage/s3Client.js');
+        const { CreateMultipartUploadCommand, UploadPartCommand } = await import('@aws-sdk/client-s3');
         const s3Client = createS3Client(s3Channel);
 
         const multipartKey = `multipart_${uploadId}`;
@@ -710,6 +710,7 @@ async function uploadSingleChunkToDiscord(context, chunkData, chunkIndex, totalC
 async function uploadChunkToDiscordWithRetry(botToken, channelId, chunkBlob, chunkFileName, chunkIndex, totalChunks, maxRetries = 2) {
     for (let attempt = 0; attempt < maxRetries; attempt++) {
         try {
+            const { DiscordAPI } = await import('../utils/storage/discordAPI.js');
             const discordAPI = new DiscordAPI(botToken);
 
             const response = await discordAPI.sendFile(chunkBlob, channelId, chunkFileName);
@@ -1006,6 +1007,8 @@ export async function cleanupFailedMultipartUploads(context, uploadId, uploadCha
             if (s3Channel) {
                 const { bucketName } = s3Channel;
 
+                const { createS3Client } = await import('../utils/storage/s3Client.js');
+                const { AbortMultipartUploadCommand } = await import('@aws-sdk/client-s3');
                 const s3Client = createS3Client(s3Channel);
 
                 await s3Client.send(new AbortMultipartUploadCommand({

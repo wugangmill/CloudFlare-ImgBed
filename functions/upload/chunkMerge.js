@@ -1,8 +1,6 @@
-import { createS3Client } from '../utils/storage/s3Client.js';
 /* ========== 分块合并处理 ========== */
 import { createResponse, createUploadResponse, checkUploadFormat, getUploadIp, getIPAddress, selectConsistentChannel, buildUniqueFileId, endUpload, sanitizeUploadFolder } from './uploadTools';
 import { retryFailedChunks, cleanupFailedMultipartUploads, checkChunkUploadStatuses, cleanupChunkData, cleanupUploadSession } from './chunkUpload';
-import { CompleteMultipartUploadCommand } from "@aws-sdk/client-s3";
 import { getDatabase } from '../utils/databaseAdapter.js';
 import { fetchPageConfig } from '../utils/sysConfig.js';
 import { resolveFileType } from '../utils/mimeTypes.js';
@@ -362,6 +360,8 @@ async function mergeS3ChunksInfo(context, uploadId, completedChunks, metadata) {
 
         const { bucketName } = s3Channel;
 
+        const { createS3Client } = await import('../utils/storage/s3Client.js');
+        const { CompleteMultipartUploadCommand } = await import('@aws-sdk/client-s3');
         const s3Client = createS3Client(s3Channel);
 
         const multipartKey = `multipart_${uploadId}`;

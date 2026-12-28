@@ -406,18 +406,16 @@ export function getUploadIp(request) {
 }
 
 // 检查上传IP是否被封禁
+// 封禁名单 60 秒缓存，避免每片上传都读一次 DB
+let blockListCache = { at: 0, list: null };
 export async function isBlockedUploadIp(env, uploadIp) {
     try {
-        const db = getDatabase(env);
-
-        let list = await db.get("manage@blockipList");
-        if (list == null) {
-            list = [];
-        } else {
-            list = list.split(",");
+        if (!blockListCache.list || Date.now() - blockListCache.at > 60_000) {
+            const db = getDatabase(env);
+            const raw = await db.get("manage@blockipList");
+            blockListCache = { at: Date.now(), list: raw == null ? [] : raw.split(",") };
         }
-
-        return list.includes(uploadIp);
+        return blockListCache.list.includes(uploadIp);
     } catch (error) {
         console.error('Failed to check blocked IP:', error);
         // 如果数据库未配置，默认不阻止任何IP

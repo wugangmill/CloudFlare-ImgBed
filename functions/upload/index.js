@@ -1,4 +1,3 @@
-import { createS3Client } from '../utils/storage/s3Client.js';
 import { userAuthCheck, UnauthorizedResponse } from "../utils/auth/userAuth";
 import { fetchUploadConfig, fetchSecurityConfig, fetchPageConfig } from "../utils/sysConfig";
 import {
@@ -10,10 +9,7 @@ import { getFileTypeCategory, normalizeMimeType, resolveFileType } from "../util
 import { initializeChunkedUpload, handleChunkUpload, uploadLargeFileToTelegram, handleCleanupRequest } from "./chunkUpload";
 import { handleChunkMerge } from "./chunkMerge";
 import { TelegramAPI } from "../utils/storage/telegramAPI";
-import { DiscordAPI } from "../utils/storage/discordAPI";
-import { HuggingFaceAPI } from "../utils/storage/huggingfaceAPI";
-import { WebDAVAPI } from "../utils/storage/webdavAPI";
-import { PutObjectCommand } from "@aws-sdk/client-s3";
+// S3/Discord/HF/WebDAV 懒加载：Telegram 上传不解析 AWS SDK 等重模块
 import { getDatabase } from '../utils/databaseAdapter.js';
 import { resolveUploadExpiry } from '../utils/fileExpiryService.js';
 
@@ -26,8 +22,7 @@ export async function onRequest(context) {  // Contents of context object
     context.url = url;
 
     // 读取各项配置，存入 context
-    const securityConfig = await fetchSecurityConfig(env);
-    const uploadConfig = await fetchUploadConfig(env, context);
+    const [securityConfig, uploadConfig] = await Promise.all([fetchSecurityConfig(env), fetchUploadConfig(env, context)]);
 
     context.securityConfig = securityConfig;
     context.uploadConfig = uploadConfig;
@@ -391,7 +386,8 @@ async function uploadFileToS3(context, fullId, metadata, returnLink) {
 
     const { bucketName } = s3Channel;
 
-    // 创建 S3 客户端
+    const { createS3Client } = await import('../utils/storage/s3Client.js');
+    const { PutObjectCommand } = await import('@aws-sdk/client-s3');
     const s3Client = createS3Client(s3Channel);
 
     // 获取文件
@@ -640,6 +636,7 @@ async function uploadFileToDiscord(context, fullId, metadata, returnLink) {
         return createResponse(`Error: File size exceeds Discord limit (${limitMB}MB), please use another channel`, { status: 413 });
     }
 
+    const { DiscordAPI } = await import('../utils/storage/discordAPI.js');
     const discordAPI = new DiscordAPI(discordChannel.botToken);
 
     try {
@@ -741,6 +738,7 @@ async function uploadFileToHuggingFace(context, fullId, metadata, returnLink) {
         : `${fullId.substring(0, lastSlashIndex + 1)}${uniquePrefix}_${fullId.substring(lastSlashIndex + 1)}`;
     console.log('HuggingFace file path:', hfFilePath);
 
+    const { HuggingFaceAPI } = await import('../utils/storage/huggingfaceAPI.js');
     const huggingfaceAPI = new HuggingFaceAPI(hfChannel.token, hfChannel.repo, hfChannel.isPrivate || false);
 
     try {
@@ -831,6 +829,7 @@ async function uploadFileToWebDAV(context, fullId, metadata, returnLink) {
     }
 
     try {
+        const { WebDAVAPI } = await import('../utils/storage/webdavAPI.js');
         const webdavAPI = new WebDAVAPI(webdavChannel);
         await webdavAPI.putFile(fullId, file, metadata.FileType);
 
