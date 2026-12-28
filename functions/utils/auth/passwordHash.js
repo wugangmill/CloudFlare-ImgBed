@@ -112,10 +112,38 @@ export function needsRehash(password) {
  * @param {string} storedPassword - 数据库中存储的密码（可能是明文、SHA-256 哈希或 PBKDF2 哈希）
  * @returns {Promise<boolean>} 是否匹配
  */
+// 验证结果缓存（isolate 内，60 秒）：分片上传每片都要鉴权，
+// PBKDF2 100k 次是 CPU 超限主因。键为 SHA-256(输入+存储哈希)，
+// 存储哈希一变（改密码/配置更新）键即失效；不存明文，安全性不降。
+const VERIFY_CACHE_TTL_MS = 60_000;
+const VERIFY_CACHE_MAX = 64;
+const verifyCache = new Map();
+
+async function verifyCacheKey(inputPassword, storedPassword) {
+    const data = new TextEncoder().encode(inputPassword + '\0' + storedPassword);
+    return bufferToHex(await crypto.subtle.digest('SHA-256', data));
+}
+
 export async function verifyPassword(inputPassword, storedPassword) {
     if (!storedPassword || !inputPassword) {
         return false;
     }
+    // 仅哈希格式走缓存；明文比对本身便宜
+    if (!isHashed(storedPassword)) {
+        return inputPassword === storedPassword;
+    }
+    const key = await verifyCacheKey(inputPassword, storedPassword);
+    const hit = verifyCache.get(key);
+    if (hit && Date.now() - hit.at < VERIFY_CACHE_TTL_MS) {
+        return hit.ok;
+    }
+    const ok = await verifyPasswordUncached(inputPassword, storedPassword);
+    if (verifyCache.size >= VERIFY_CACHE_MAX) verifyCache.clear();
+    verifyCache.set(key, { at: Date.now(), ok });
+    return ok;
+}
+
+async function verifyPasswordUncached(inputPassword, storedPassword) {
 
     if (storedPassword.startsWith(HASH_PREFIX_PBKDF2)) {
         // PBKDF2 哈希格式：$pbkdf2$salt$hash
