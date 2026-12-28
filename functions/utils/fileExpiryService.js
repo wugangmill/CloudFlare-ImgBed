@@ -15,8 +15,7 @@
  */
 import { getDatabase } from './databaseAdapter.js';
 import { fetchOthersConfig, fetchUploadConfig } from './sysConfig.js';
-import { batchRemoveFilesFromIndex } from './indexManager.js';
-import { countStorageDeleteRequests, deleteStoredFile } from '../api/manage/delete/[[path]].js';
+// 删除/索引模块（含 S3/Discord/HF/WebDAV 静态链）懒加载：上传路径只用 resolveUploadExpiry，不解析它们
 import {
     FIXED_SUBREQUESTS, getSubrequestBudget, EXPIRY_MARKER_PREFIX, resolveExpiresAt, getExpiresAt, buildExpiryMarkerKey, parseExpiryMarkerKey, isMissingRecord
 } from './fileExpiryHelpers.js';
@@ -41,7 +40,7 @@ let lastOpportunisticRun = 0;
  */
 export async function resolveUploadExpiry(context) {
     const { env, request, url } = context;
-    const { fileExpiry } = await fetchUploadConfig(env);
+    const fileExpiry = context.uploadConfig?.fileExpiry ?? (await fetchUploadConfig(env)).fileExpiry;
     if (!fileExpiry?.enabled) {
         return { expiresAt: null };
     }
@@ -188,6 +187,8 @@ async function deferRetry(db, target, now) {
  * @returns {Promise<{deleted: number, failed: number, hasMore: boolean}>}
  */
 export async function cleanupExpiredFiles(context, { now = Date.now(), limit } = {}) {
+    const { batchRemoveFilesFromIndex } = await import('./indexManager.js');
+    const { countStorageDeleteRequests, deleteStoredFile } = await import('../api/manage/delete/[[path]].js');
     const { env } = context;
     const db = getDatabase(env);
     const usingMarkers = usesExpiryMarkers(db);

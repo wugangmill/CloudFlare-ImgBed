@@ -145,8 +145,7 @@ export async function fetchSecurityConfig(env, options = {}) {
 
 export async function fetchPageConfig(env) {
     try {
-        const db = getDatabase(env);
-        const settings = await getPageConfig(db, env);
+        const settings = await cachedConfig('page', () => getPageConfig(getDatabase(env), env));
         return settings;
     } catch (error) {
         console.error('Failed to fetch page config:', error);
