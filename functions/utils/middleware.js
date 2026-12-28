@@ -1,17 +1,25 @@
-import sentryPlugin from "@cloudflare/pages-plugin-sentry";
-import '@sentry/tracing';
 import { fetchOthersConfig } from "./sysConfig";
 import { checkDatabaseConfig as checkDbConfig } from './databaseAdapter.js';
 
-let disableTelemetry = false;
+// 同一请求内 others 配置只读一次，errorHandling 与 telemetryData 共用
+async function getOthersConfigOnce(context) {
+  if (!context.data.othersConfig) {
+    context.data.othersConfig = await fetchOthersConfig(context.env);
+  }
+  return context.data.othersConfig;
+}
 
 export async function errorHandling(context) {
-  // 读取KV中的设置
-  const othersConfig = await fetchOthersConfig(context.env);
-  disableTelemetry = !othersConfig.telemetry.enabled;
+  const othersConfig = await getOthersConfigOnce(context);
+  const disableTelemetry = !othersConfig.telemetry.enabled;
 
   const env = context.env;
   if (!disableTelemetry) {
+    // 遥测开启时才动态加载 Sentry，关闭时不解析其代码，省 CPU
+    const [{ default: sentryPlugin }] = await Promise.all([
+      import("@cloudflare/pages-plugin-sentry"),
+      import('@sentry/tracing'),
+    ]);
     context.data.telemetry = true;
     // 直接使用本地配置，默认采样率为 100%，无需请求远程配置。
     const configuredSampleRate = Number(env.sampleRate ?? 1);
@@ -29,10 +37,9 @@ export async function errorHandling(context) {
 }
 
 export async function telemetryData(context) {
-  // 读取KV中的设置
-  const othersConfig = await fetchOthersConfig(context.env);
-  disableTelemetry = !othersConfig.telemetry.enabled;
-  
+  const othersConfig = await getOthersConfigOnce(context);
+  const disableTelemetry = !othersConfig.telemetry.enabled || !context.data.sentry;
+
   if (!disableTelemetry) {
     try {
       const parsedHeaders = {};

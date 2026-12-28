@@ -5,6 +5,22 @@ import { getOthersConfig } from '../api/manage/sysConfig/others.js';
 import { getDatabase } from './databaseAdapter.js';
 import { getIndexMeta } from './indexManager.js';
 
+// 模块级配置缓存（isolate 内复用，60 秒）：避免每请求重复读 DB + 解析大 JSON。
+// 配置修改最多延迟 60 秒生效。
+const CONFIG_CACHE_TTL_MS = 60_000;
+const configCache = new Map();
+
+async function cachedConfig(key, loader) {
+    const now = Date.now();
+    const hit = configCache.get(key);
+    if (hit && now - hit.at < CONFIG_CACHE_TTL_MS) {
+        return hit.value;
+    }
+    const value = await loader();
+    configCache.set(key, { at: now, value });
+    return value;
+}
+
 /**
  * 根据容量限制过滤渠道
  * @param {Object} context - 上下文对象（包含 env）
@@ -55,8 +71,12 @@ async function filterChannelsByQuota(context, channels) {
 
 export async function fetchUploadConfig(env, context = null) {
     try {
-        const db = getDatabase(env);
-        const settings = await getUploadConfig(db, env);
+        const raw = await cachedConfig('upload', () => getUploadConfig(getDatabase(env), env));
+        // 浅拷贝渠道容器，避免下面的过滤改动缓存对象
+        const settings = { ...raw };
+        for (const key of ['telegram', 'cfr2', 's3', 'discord', 'huggingface', 'webdav']) {
+            settings[key] = { ...raw[key], channels: [...(raw[key]?.channels || [])] };
+        }
         // 去除 已禁用 的渠道
         settings.telegram.channels = settings.telegram.channels.filter((channel) => channel.enabled);
         settings.cfr2.channels = settings.cfr2.channels.filter((channel) => channel.enabled);
@@ -90,9 +110,7 @@ export async function fetchUploadConfig(env, context = null) {
 
 export async function fetchSecurityConfig(env, options = {}) {
     try {
-        const db = getDatabase(env);
-        const settings = await getSecurityConfig(db, env);
-        return settings;
+        return await cachedConfig('security', () => getSecurityConfig(getDatabase(env), env));
     } catch (error) {
         console.error('Failed to fetch security config:', error);
         if (options.throwOnError) {
@@ -139,9 +157,7 @@ export async function fetchPageConfig(env) {
 
 export async function fetchOthersConfig(env) {
     try {
-        const db = getDatabase(env);
-        const settings = await getOthersConfig(db, env);
-        return settings;
+        return await cachedConfig('others', () => getOthersConfig(getDatabase(env), env));
     } catch (error) {
         console.error('Failed to fetch others config:', error);
         // 返回默认配置
