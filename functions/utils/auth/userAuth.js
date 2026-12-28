@@ -13,13 +13,14 @@ import { authenticate, AUTH_SCOPE } from './authCore.js';
  * @param {string|null} requiredPermission - 如果提供，则进行Token权限验证
  * @return {Promise<boolean>} 返回是否认证通过
  */
-export async function userAuthCheck(env, url, request, requiredPermission = null) {
+export async function userAuthCheck(env, url, request, requiredPermission = null, securityConfig = null) {
     const result = await authenticate({
         env,
         request,
         url,
         requiredPermission,
         authScope: AUTH_SCOPE.USER,
+        securityConfig,
     });
     return result.authorized;
 }

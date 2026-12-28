@@ -96,9 +96,10 @@ export async function authenticate({
     url = null,
     requiredPermission = null,
     authScope = AUTH_SCOPE.EITHER,
+    securityConfig: providedSecurityConfig = null,
 }) {
-    // 读取安全配置
-    const securityConfig = await fetchSecurityConfig(env);
+    // 优先复用调用方已读的安全配置，避免重复读 DB
+    const securityConfig = providedSecurityConfig || await fetchSecurityConfig(env);
     const adminUsername = securityConfig.auth.admin.adminUsername;
     const adminPassword = securityConfig.auth.admin.adminPassword;
     const userAuthCode = securityConfig.auth.user.authCode;
