@@ -99,12 +99,7 @@ export async function handleChunkMerge(context) {
             waitUntil(cleanupFailedMultipartUploads(context, uploadId, uploadChannel));
         }
 
-        // 清理临时分块数据
-        waitUntil(cleanupChunkData(env, uploadId, totalChunks));
-
-        // 清理上传会话
-        waitUntil(cleanupUploadSession(env, uploadId));
-
+        // 合并失败不清理分块/session，允许客户端重试merge
         return createResponse(`Error: Failed to merge chunks - ${error.message}`, { status: 500 });
     }
 }
