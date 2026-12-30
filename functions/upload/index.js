@@ -6,7 +6,7 @@ import {
     sanitizeUploadFolder
 } from "./uploadTools";
 import { getFileTypeCategory, normalizeMimeType, resolveFileType } from "../utils/mimeTypes.js";
-import { initializeChunkedUpload, handleChunkUpload, uploadLargeFileToTelegram, handleCleanupRequest } from "./chunkUpload";
+import { initializeChunkedUpload, handleChunkUpload, uploadLargeFileToTelegram, handleCleanupRequest, handleTgChannels, handleRegisterChunk } from "./chunkUpload";
 import { handleChunkMerge } from "./chunkMerge";
 import { TelegramAPI } from "../utils/storage/telegramAPI";
 // S3/Discord/HF/WebDAV 懒加载：Telegram 上传不解析 AWS SDK 等重模块
@@ -49,6 +49,12 @@ export async function onRequest(context) {  // Contents of context object
         return await handleCleanupRequest(context, uploadId, totalChunks);
     }
 
+    if (url.searchParams.get('tgChannels') === 'true') {
+        return await handleTgChannels(context);
+    }
+    if (url.searchParams.get('registerChunk') === 'true') {
+        return await handleRegisterChunk(context);
+    }
     // 检查是否为初始化分块上传请求
     const initChunked = url.searchParams.get('initChunked') === 'true';
     if (initChunked) {
