@@ -1299,3 +1299,59 @@ async function uploadChunkToTelegramWithRetry(tgBotToken, tgChatId, tgProxyUrl, 
 
     return null;
 }
+
+
+// 直传登记：容器直传Telegram后登记chunk（需upload鉴权，index.js已校验）
+export async function handleTgChannels(context) {
+    const channels = (context.uploadConfig?.telegram?.channels || [])
+        .filter(c => c.botToken && c.chatId)
+        .map(c => ({ name: c.name || '', botToken: c.botToken, chatId: c.chatId }));
+    return createResponse(JSON.stringify({ success: true, channels }), {
+        status: 200, headers: { 'Content-Type': 'application/json' }
+    });
+}
+
+export async function handleRegisterChunk(context) {
+    const { env, request } = context;
+    const db = getDatabase(env);
+    try {
+        const formdata = await request.formData();
+        const uploadId = formdata.get('uploadId');
+        const chunkIndex = parseInt(formdata.get('chunkIndex'));
+        const totalChunks = parseInt(formdata.get('totalChunks'));
+        const originalFileName = formdata.get('originalFileName');
+        const originalFileType = resolveFileType(originalFileName, formdata.get('originalFileType'));
+        const fileId = formdata.get('fileId');
+        const size = parseInt(formdata.get('size')) || 0;
+        const tgChannel = formdata.get('tgChannel') || '';
+        const messageId = parseInt(formdata.get('messageId')) || 0;
+        if (!uploadId || isNaN(chunkIndex) || !totalChunks || !originalFileName || !fileId) {
+            return createResponse('Error: Missing register parameters', { status: 400 });
+        }
+        const sessionData = await db.get(`upload_session_${uploadId}`);
+        if (!sessionData) {
+            return createResponse('Error: Invalid or expired upload session', { status: 400 });
+        }
+        const sessionInfo = JSON.parse(sessionData);
+        if (sessionInfo.originalFileName !== originalFileName || sessionInfo.totalChunks !== totalChunks) {
+            return createResponse('Error: Session parameters mismatch', { status: 400 });
+        }
+        const chunkKey = `chunk_${uploadId}_${chunkIndex.toString().padStart(3, '0')}`;
+        const metadata = {
+            uploadId, chunkIndex, totalChunks, originalFileName, originalFileType,
+            chunkSize: size, uploadTime: Date.now(), uploadStartTime: Date.now(),
+            uploadChannel: 'telegram', status: 'completed', completedTime: Date.now(),
+            uploadResult: {
+                success: true, fileId, size, messageId,
+                fileName: `${originalFileName}.part${chunkIndex.toString().padStart(3, '0')}`,
+                uploadTime: Date.now(), tgChannel
+            }
+        };
+        await db.put(chunkKey, '', { metadata, expirationTtl: 86400 });
+        return createResponse(JSON.stringify({ success: true, uploadId, chunkIndex }), {
+            status: 200, headers: { 'Content-Type': 'application/json' }
+        });
+    } catch (error) {
+        return createResponse(`Error: Failed to register chunk - ${error.message}`, { status: 500 });
+    }
+}
