@@ -16,7 +16,7 @@ async function post(q,form,auth){const r=await fetch('/upload?'+q,{method:'POST'
 async function upload(file){
   const auth=$('auth').value.trim();localStorage.setItem('directAuth',auth);
   const folder=$('folder').value.trim()||'视频';
-  const CH=8*1024*1024,total=Math.ceil(file.size/CH);
+  const CH=19*1024*1024,total=Math.ceil(file.size/CH);
   const li=log(file.name+' 准备中');
   let f=new FormData();f.append('originalFileName',file.name);f.append('originalFileType',file.type||'application/octet-stream');f.append('totalChunks',String(total));
   const init=await post('initChunked=true&uploadChannel=telegram',f,auth);
