@@ -1080,12 +1080,7 @@ export async function cleanupChunkData(env, uploadId, totalChunks) {
     try {
         const db = getDatabase(env);
 
-        for (let i = 0; i < totalChunks; i++) {
-            const chunkKey = `chunk_${uploadId}_${i.toString().padStart(3, '0')}`;
-
-            // 删除数据库中的分块记录
-            await db.delete(chunkKey);
-        }
+        await Promise.all(Array.from({length: totalChunks}, (_, i) => db.delete(`chunk_${uploadId}_${i.toString().padStart(3, '0')}`)));
 
         // 清理multipart info（如果存在）
         const multipartKey = `multipart_${uploadId}`;
